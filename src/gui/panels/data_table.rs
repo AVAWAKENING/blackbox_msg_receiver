@@ -5,11 +5,15 @@ const HEADER_TEXT: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
 
 pub struct DataTable {
     pub data: Vec<TargetInfo>,
+    pub auto_scroll: bool,
 }
 
 impl DataTable {
     pub fn new() -> Self {
-        Self { data: Vec::new() }
+        Self {
+            data: Vec::new(),
+            auto_scroll: true,
+        }
     }
 
     pub fn add_targets(&mut self, targets: Vec<TargetInfo>) {
@@ -41,7 +45,37 @@ impl DataTable {
             "保留字段",
         ];
 
-        egui_extras::TableBuilder::new(ui)
+        ui.horizontal(|ui| {
+            let (btn_text, btn_color) = if self.auto_scroll {
+                ("⏸ 停止滚屏", egui::Color32::from_rgb(255, 152, 0))
+            } else {
+                ("▶ 自动滚屏", egui::Color32::from_rgb(46, 125, 50))
+            };
+
+            if ui
+                .add(egui::Button::new(btn_text).fill(btn_color))
+                .clicked()
+            {
+                self.auto_scroll = !self.auto_scroll;
+            }
+
+            ui.add_space(8.0);
+
+            ui.label(egui::RichText::new(format!("共 {} 条记录", self.data.len())).color(
+                egui::Color32::from_rgb(160, 160, 170),
+            ));
+        });
+
+        ui.add_space(4.0);
+
+        let row_count = self.data.len();
+        let scroll_target = if self.auto_scroll && row_count > 0 {
+            Some(row_count.saturating_sub(1))
+        } else {
+            None
+        };
+
+        let mut table = egui_extras::TableBuilder::new(ui)
             .striped(true)
             .resizable(true)
             .max_scroll_height(f32::INFINITY)
@@ -49,7 +83,13 @@ impl DataTable {
             .columns(
                 egui_extras::Column::auto().clip(true).at_least(60.0),
                 headers.len(),
-            )
+            );
+
+        if let Some(target) = scroll_target {
+            table = table.scroll_to_row(target, Some(egui::Align::BOTTOM));
+        }
+
+        table
             .header(28.0, |mut header| {
                 for h in &headers {
                     header.col(|ui| {
@@ -61,7 +101,6 @@ impl DataTable {
                 }
             })
             .body(|body| {
-                let row_count = self.data.len();
                 body.rows(22.0, row_count, |mut row| {
                     let row_idx = row.index();
                     if let Some(t) = self.data.get(row_idx) {
